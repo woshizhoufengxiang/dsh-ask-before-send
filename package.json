@@ -1,0 +1,67 @@
+{
+  "name": "dsh-ask-before-send",
+  "version": "1.0.0",
+  "author": "Lazyfish",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/woshizhoufengxiang/dsh-ask-before-send"
+  },
+  "homepage": "https://github.com/woshizhoufengxiang/dsh-ask-before-send#readme",
+  "bugs": {
+    "url": "https://github.com/woshizhoufengxiang/dsh-ask-before-send/issues"
+  },
+  "description": "Holds ordinary user messages before the model sees them and opens a centered question tree: each completed answer reveals an arrow that grows AI child questions, up to three per node with unlimited depth, appended content becomes another root, and answers are returned as a flat list. Running agents can ask in the same tree through ask_user_clarifications; new pending popups request a Windows toast reminder from the local attention-popup service. A Settings page edits the live question-tree limits, popup enablement, temporary-close handling, and the editable bodies of the root/child follow-up prompts (with placeholders and a reset button) while the JSON output rule is fixed and appended by the plugin, and each popup has a Temporarily close questions button with popup, session, and manual scopes plus a Restore button for kept questions. Two default-off AI access switches let the follow-up generator read the main session system prompt and history (auto-truncated to the model window) and use read-only read_file and list_directory tools, without per-file confirmation; both affect only follow-up generation, not the main Agent.",
+  "type": "module",
+  "keywords": [
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "ask-before-send"
+  ],
+  "icon": "./icon.svg",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "clarify.js",
+    "client.js",
+    "cordis.patch.yml",
+    "tests/*.test.mjs",
+    "locale/*.json",
+    "icon.svg",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20",
+    "dsh": "^0.3.0-rc.4"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "^3.18.1"
+  },
+  "devDependencies": {
+    "@deepseek-ai/schemastery": "^3.18.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  }
+}

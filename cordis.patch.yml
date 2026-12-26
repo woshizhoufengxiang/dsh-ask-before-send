@@ -1,0 +1,27 @@
+# Ask before send: hold ordinary user prompts while a modal shows a question
+# tree. Users complete an answer to reveal its arrow, which grows AI-generated
+# child questions (up to maxFollowUps per node; no depth or total cap). Added
+# content becomes another root. An agent can open the same modal for in-run
+# clarification. A "temporarily close questions" button can suppress future
+# popups for this popup, this session, or until manually re-enabled, and can
+# discard, keep, or abort the waiting question. followUpRootPrompt and
+# followUpChildPrompt are optional overrides for the follow-up generator's
+# editable system-prompt bodies; they have built-in defaults and accept
+# {{placeholders}}. The JSON output rule is fixed and appended after them.
+# followUpContextAccess and followUpFileAccess are default-off permissions for
+# that same follow-up generator only; the file switch adds read-only
+# read_file and list_directory tools. They do not change the
+# main Agent's tools or file permissions.
+# Edit them in Settings; empty values are rejected. Override this row in the
+# profile patch to tune the fields; an override replaces the whole config, so
+# restate every field you want to keep.
+- insert:
+    - id: ask-before-send
+      name: dsh-ask-before-send
+      config:
+        maxFollowUps: 3
+        followUpTimeoutMs: 30000
+        questionPopupsEnabled: true
+        temporaryCloseAction: discard
+        followUpContextAccess: false
+        followUpFileAccess: false
