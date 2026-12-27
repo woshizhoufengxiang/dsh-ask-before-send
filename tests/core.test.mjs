@@ -689,6 +689,32 @@ test('every new pending request notifies the optional local reminder callback', 
   assert.deepEqual(seen.map((request) => request.mainQuestion), ['First?', 'Second?'])
 })
 
+test('paused, restored, and settled lifecycle hooks report each pending request once', async () => {
+  const events = []
+  const { manager } = makeManager({
+    makeId: () => 'lifecycle-1',
+    onPending: (request) => { events.push(['pending', request.id]) },
+    onPaused: (request) => { events.push(['paused', request.id, request.paused]) },
+    onRestored: (request) => { events.push(['restored', request.id, request.paused]) },
+    onSettled: (request, outcome) => { events.push(['settled', request.id, outcome.action]) },
+  })
+  const request = manager.createRequest({
+    sessionId: 'session-1',
+    mainQuestion: 'Track my lifecycle?',
+    modelSelection: { provider: 'p', model: 'm' },
+  })
+  assert.equal(manager.temporaryClose('lifecycle-1', 'keep', 'current', 'en').paused, true)
+  manager.restore('lifecycle-1', 'en')
+  manager.skip('lifecycle-1', 'en')
+  await request.outcome
+  assert.deepEqual(events, [
+    ['pending', 'lifecycle-1'],
+    ['paused', 'lifecycle-1', true],
+    ['restored', 'lifecycle-1', false],
+    ['settled', 'lifecycle-1', 'skip'],
+  ])
+})
+
 test('temporary close pauses a request without timing it out, and restore resumes the same tree', async () => {
   const { manager, advance } = makeManager({
     makeId: () => 'pause-1',

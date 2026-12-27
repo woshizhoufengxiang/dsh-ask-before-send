@@ -316,6 +316,9 @@ export function createClarifyManager(options = {}) {
     : async () => { throw codedError('model_unavailable', 'No model service is available.') }
   const logger = options.logger
   const onPending = typeof options.onPending === 'function' ? options.onPending : null
+  const onSettled = typeof options.onSettled === 'function' ? options.onSettled : null
+  const onPaused = typeof options.onPaused === 'function' ? options.onPaused : null
+  const onRestored = typeof options.onRestored === 'function' ? options.onRestored : null
   const baseMaxFollowUps = clampInteger(configValue(options.maxFollowUps), 1, 5, DEFAULT_CONFIG.maxFollowUps)
   const baseFollowUpTimeoutMs = clampInteger(
     configValue(options.followUpTimeoutMs), 1, 60000, DEFAULT_CONFIG.followUpTimeoutMs,
@@ -359,6 +362,19 @@ export function createClarifyManager(options = {}) {
     if (!logger || typeof logger.warn !== 'function') return
     const detail = error instanceof Error ? error.message : error === undefined ? '' : String(error)
     logger.warn(detail ? `ask-before-send: ${message}: ${detail}` : `ask-before-send: ${message}`)
+  }
+
+  // Lifecycle observers are optional and must never break the question flow.
+  function runLifecycleHook(hook, label, ...args) {
+    if (!hook) return
+    try {
+      const result = hook(...args)
+      if (result && typeof result.catch === 'function') {
+        result.catch((error) => warn(`${label} failed`, error))
+      }
+    } catch (error) {
+      warn(`${label} failed`, error)
+    }
   }
 
   function stopTimer() {
@@ -564,6 +580,7 @@ export function createClarifyManager(options = {}) {
           locale: outcome.locale ?? entry.locale ?? 'en',
         }
       : outcome
+    runLifecycleHook(onSettled, 'settled hook', publicRequest(entry), finalOutcome)
     entry.resolve(finalOutcome)
     if (pending.size === 0) stopTimer()
     return true
@@ -852,6 +869,7 @@ export function createClarifyManager(options = {}) {
     if (action === 'keep') {
       entry.paused = true
       entry.revision += 1
+      runLifecycleHook(onPaused, 'paused hook', publicRequest(entry))
       return { ...snapshot(entry), closeAction: 'keep', scope }
     }
     if (action === 'abort') {
@@ -867,10 +885,13 @@ export function createClarifyManager(options = {}) {
     if (!entry) return staleRequest()
     setLocale(entry, locale)
     if (entry.acknowledgedAt === null) entry.acknowledgedAt = now()
+    let restored = false
     if (entry.paused) {
       entry.paused = false
       entry.revision += 1
+      restored = true
     }
+    if (restored) runLifecycleHook(onRestored, 'restored hook', publicRequest(entry))
     return snapshot(entry)
   }
 

@@ -964,11 +964,13 @@ test('live questioning released by a missing acknowledgement reports an interrup
 
 test('new pending popups ask the local attention service for a reminder', async () => {
   const notifications = []
+  const resolutions = []
   let sequence = 0
   const { handle } = setup({
     makeId: () => `toast-${++sequence}`,
     attention: {
       notify(input) { notifications.push(input) },
+      resolve(input) { resolutions.push(input) },
     },
   })
   await getState(handle)
@@ -977,8 +979,10 @@ test('new pending popups ask the local attention service for a reminder', async 
   await waitForPending(handle.manager, 1)
   assert.equal(notifications.length, 1)
   assert.equal(notifications[0].source, 'ask-before-send:pre-send')
+  assert.equal(notifications[0].reminderId, 'toast-1')
   await post(handle, { action: 'skip', requestId: 'toast-1', locale: 'zh-CN' })
   await step
+  assert.deepEqual(resolutions, [{ reminderId: 'toast-1' }])
 
   const run = handle.tool.execute({ questions: ['Notify while running?'] }, {
     agent: toolAgent(),
@@ -987,9 +991,38 @@ test('new pending popups ask the local attention service for a reminder', async 
   await waitForRequest(handle, (request) => request.id === 'toast-2')
   assert.equal(notifications.length, 2)
   assert.equal(notifications[1].source, 'ask-before-send:live')
+  assert.equal(notifications[1].reminderId, 'toast-2')
   await post(handle, { action: 'skip', requestId: 'toast-2', locale: 'en' })
   await run
   assert.equal(handle.manager.pendingCount, 0)
+  assert.deepEqual(resolutions, [{ reminderId: 'toast-1' }, { reminderId: 'toast-2' }])
+  await handle.dispose()
+})
+
+test('temporary close pauses attention glow and restore resumes the same reminder', async () => {
+  const paused = []
+  const resumed = []
+  const resolutions = []
+  const { handle } = setup({
+    makeId: () => 'glow-1',
+    attention: {
+      notify() {},
+      pause(input) { paused.push(input) },
+      resume(input) { resumed.push(input) },
+      resolve(input) { resolutions.push(input) },
+    },
+  })
+  await getState(handle)
+  const first = payloadFor('Pause the glow?')
+  const step = handle.listener(first.payload, nextEnter(first.payload))
+  await waitForPending(handle.manager, 1)
+  handle.manager.temporaryClose('glow-1', 'keep', 'current', 'en')
+  assert.deepEqual(paused, [{ reminderId: 'glow-1' }])
+  handle.manager.restore('glow-1', 'en')
+  assert.deepEqual(resumed, [{ reminderId: 'glow-1' }])
+  await post(handle, { action: 'skip', requestId: 'glow-1', locale: 'en' })
+  await step
+  assert.deepEqual(resolutions, [{ reminderId: 'glow-1' }])
   await handle.dispose()
 })
 

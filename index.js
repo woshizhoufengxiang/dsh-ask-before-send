@@ -1106,36 +1106,57 @@ function renderAskToolResult(value) {
 }
 
 /**
- * The local dsh-attention-popup bundle exposes a reminder-only Windows toast
- * service. It is optional: without it the question windows still work exactly
- * as before.
+ * The local dsh-attention-popup bundle exposes a reminder service. It is
+ * optional: without it the question windows still work exactly as before.
+ *
+ * notify carries the request id as reminderId. Newer attention-popup builds
+ * use that id to keep a red edge glow alive until the question is resolved
+ * (submit/skip), paused, or restored. Older builds simply ignore the extra id
+ * and lack the resolve/pause/resume methods, so every call here is optional.
  */
-function attentionNotifier(ctx, logger) {
-  return function notifyPending(request) {
+function attentionBridge(ctx, logger) {
+  const readService = () => {
     let service
     try {
       service = ctx && typeof ctx.get === 'function' ? ctx.get('dshAttentionPopup') : undefined
     } catch {
       service = undefined
     }
-    if (!service || typeof service.notify !== 'function') return
-    const source = request && request.kind === 'live'
-      ? 'ask-before-send:live'
-      : 'ask-before-send:pre-send'
+    return service
+  }
+  const warn = (message, error) => {
+    if (logger && typeof logger.warn === 'function') {
+      logger.warn(`ask-before-send: ${message}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  const call = (method, request, input) => {
+    const service = readService()
+    if (!service || typeof service[method] !== 'function') return
     try {
-      const result = service.notify({ source })
+      const result = service[method](input)
       if (result && typeof result.catch === 'function') {
-        result.catch((error) => {
-          if (logger && typeof logger.warn === 'function') {
-            logger.warn(`ask-before-send: attention notification failed: ${error instanceof Error ? error.message : String(error)}`)
-          }
-        })
+        result.catch((error) => warn(`attention ${method} failed`, error))
       }
     } catch (error) {
-      if (logger && typeof logger.warn === 'function') {
-        logger.warn(`ask-before-send: attention notification failed: ${error instanceof Error ? error.message : String(error)}`)
-      }
+      warn(`attention ${method} failed`, error)
     }
+  }
+  const sourceFor = (request) => (request && request.kind === 'live'
+    ? 'ask-before-send:live'
+    : 'ask-before-send:pre-send')
+  return {
+    pending(request) {
+      call('notify', request, { source: sourceFor(request), reminderId: request.id })
+    },
+    settled(request) {
+      call('resolve', request, { reminderId: request.id })
+    },
+    paused(request) {
+      call('pause', request, { reminderId: request.id })
+    },
+    restored(request) {
+      call('resume', request, { reminderId: request.id })
+    },
   }
 }
 
@@ -1496,12 +1517,16 @@ export function registerAskBeforeSend(ctx, configInput = {}, options = {}) {
     getPrompts: readPrompts,
     getAccess: readAccess,
   })
+  const attention = attentionBridge(ctx, logger)
   const manager = options.manager ?? createClarifyManager({
     maxFollowUps: config.maxFollowUps,
     followUpTimeoutMs: config.followUpTimeoutMs,
     getRuntimeConfig: readConfig,
     generateFollowUps: generator,
-    onPending: options.onPending ?? attentionNotifier(ctx, logger),
+    onPending: options.onPending ?? attention.pending,
+    onSettled: options.onSettled ?? attention.settled,
+    onPaused: options.onPaused ?? attention.paused,
+    onRestored: options.onRestored ?? attention.restored,
     logger,
     now: options.now,
     makeId: options.makeId,
